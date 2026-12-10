@@ -1,0 +1,16 @@
+{
+  "name": "be",
+  "version": "1.0.0",
+  "description": "GradePath core: calculations, state, storage and analytics",
+  "type": "module",
+  "main": "./src/app.js",
+  "exports": "./src/app.js",
+  "scripts": {
+    "test": "node --test",
+    "test:watch": "node --test --watch",
+    "coverage": "node --test --experimental-test-coverage",
+    "try": "node scripts/try.mjs"
+  },
+  "engines": { "node": ">=18" },
+  "license": "ISC"
+}
