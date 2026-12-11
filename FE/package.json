@@ -1,0 +1,26 @@
+{
+  "name": "gradepath-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1",
+    "build": "next build",
+    "start": "node scripts/serve.mjs",
+    "test": "npm run build && playwright test",
+    "preview": "node scripts/serve.mjs"
+  },
+  "dependencies": {
+    "gradepath-core": "file:../BE",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "lucide-react": "^0.468.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0"
+  },
+  "engines": {
+    "node": ">=20.9.0"
+  }
+}
