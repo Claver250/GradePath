@@ -187,8 +187,16 @@ export function setQuickPast(state, { cgpa = null, units = null } = {}) {
 }
 
 /** @returns {ActionResult} */
+
+const newPastCourse = (course) => ({
+  id: makeId(),
+  name: course?.name ?? '',
+  units: course?.units,
+  grade: course?.grade,
+});
+
 export function addPastCourse(state, course) {
-  const c = { id: makeId(), name: course?.name ?? '', units: course?.units, grade: course?.grade };
+  const c = newPastCourse(course);
   const errors = [];
   checkPastFields(c, state.scale, errors);
   if (errors.length) return reject(state, errors);
@@ -215,17 +223,19 @@ export function removePastCourse(state, id) {
 
 // ---------- Semester plan (Stories 3, 5, 7) ----------
 
+const newPlanCourse = (course) => ({
+  id: makeId(),
+  name: course?.name ?? '',
+  code: course?.code ?? '',
+  units: course?.units,
+  type: course?.type ?? 'core',
+  difficulty: course?.difficulty ?? 'medium',
+  grade: course?.grade,
+});
+
 /** Defaults: type 'core', difficulty 'medium', code ''. */
 export function addPlanCourse(state, course) {
-  const c = {
-    id: makeId(),
-    name: course?.name ?? '',
-    code: course?.code ?? '',
-    units: course?.units,
-    type: course?.type ?? 'core',
-    difficulty: course?.difficulty ?? 'medium',
-    grade: course?.grade,
-  };
+  const c = newPlanCourse(course);
   const errors = [];
   checkPlanFields(c, state.scale, errors);
   if (errors.length) return reject(state, errors);
@@ -255,6 +265,57 @@ export function setFreeHours(state, hours) {
     return reject(state, [E('freeHours', 'Free hours must be 0 or more.')]);
   }
   return ok({ ...state, freeHours: hours });
+}
+
+// ---------- Adding many courses at once (review item 5) ----------
+
+const BATCH_FIELDS = ['name', 'code', 'units', 'grade'];
+const isEmptyValue = (v) => v == null || (typeof v === 'string' && v.trim() === '');
+
+/** A row the student left completely empty (spare rows in a table form). */
+export function isBlankRow(row) {
+  return !row || typeof row !== 'object' || BATCH_FIELDS.every((k) => isEmptyValue(row[k]));
+}
+
+/**
+ * Shared batch logic: build every non-blank row, check them all, and add all or nothing.
+ * Errors carry `row`: the row's index in the list that was passed in (0 = first row).
+ */
+function addMany(state, rows, build, check) {
+  if (!Array.isArray(rows)) {
+    return { built: null, errors: [{ row: null, ...E('courses', 'Expected a list of courses.') }] };
+  }
+  const built = [];
+  const errors = [];
+  rows.forEach((row, index) => {
+    if (isBlankRow(row)) return;
+    const course = build(row);
+    const rowErrors = [];
+    check(course, state.scale, rowErrors);
+    for (const e of rowErrors) errors.push({ row: index, ...e });
+    built.push(course);
+  });
+  return { built, errors };
+}
+
+/**
+ * Add several plan courses in one step (e.g. a table form).
+ * All or nothing: if any row is invalid, nothing is added and every error is returned
+ * as { row, field, message }. Completely empty rows are skipped.
+ */
+export function addPlanCourses(state, courses) {
+  const { built, errors } = addMany(state, courses, newPlanCourse, checkPlanFields);
+  if (errors.length) return reject(state, errors);
+  if (built.length === 0) return ok(state);
+  return ok({ ...state, plan: [...state.plan, ...built] });
+}
+
+/** Add several past courses in one step. Same rules as addPlanCourses. */
+export function addPastCourses(state, courses) {
+  const { built, errors } = addMany(state, courses, newPastCourse, checkPastFields);
+  if (errors.length) return reject(state, errors);
+  if (built.length === 0) return ok(state);
+  return ok({ ...state, past: { ...state.past, courses: [...state.past.courses, ...built] } });
 }
 
 // ---------- Target (Story 4) ----------

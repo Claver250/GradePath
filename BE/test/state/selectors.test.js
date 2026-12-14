@@ -380,3 +380,27 @@ test('no notice when nothing is entered', () => {
   const v = derive(apply(emptyState(), A.chooseScalePreset, '4.0'));
   assert.deepEqual([v.home.quickNeedsUpdate, v.home.quickNeedsUpdateText], [false, null]);
 });
+
+// ---------- Adding many courses at once ----------
+
+test('Ex 1 entered as one batch gives the same results as one by one', () => {
+  let s = withPast();
+  s = apply(s, A.addPlanCourses, [
+    { name: 'Maths', units: 3, grade: 'A' },
+    { name: 'Physics', units: 4, grade: 'B' },
+    { name: 'Chem', units: 2, grade: 'C' },
+  ]);
+  const v = derive(s).plan;
+  assert.deepEqual([v.semesterGPAText, v.projectedCGPAText, v.totalUnits], ['4.11', '3.84', 9]);
+});
+
+test('Ex 2 entered as one batch of past courses', () => {
+  const s = apply(emptyState(), A.addPastCourses, [
+    { name: 'P1', units: 3, grade: 'A' },
+    { name: 'P2', units: 3, grade: 'B' },
+    { name: 'P3', units: 2, grade: 'C' },
+    { name: 'P4', units: 2, grade: 'D' },
+  ]);
+  const v = derive(s).home;
+  assert.deepEqual([v.pastMode, v.cgpaText, v.units], ['full', '3.70', 10]);
+});

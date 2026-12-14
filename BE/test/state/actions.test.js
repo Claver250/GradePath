@@ -275,7 +275,7 @@ test('updateExamPart checks score against the max as a whole', () => {
   assert.equal(rejects(s, A.updateExamPart, 'missing', { score: 1 })[0].field, 'id');
 });
 
-// ---------- Scale switch and quick entry (review item 2) ----------
+// ---------- Scale switch and quick entry ----------
 
 test('setQuickPast records the scale the CGPA was typed on', () => {
   let s = apply(emptyState(), A.chooseScalePreset, '4.0');
@@ -292,4 +292,110 @@ test('switching scale keeps the typed CGPA (it is only set aside, not deleted)',
 test('on the 4.0 scale, a CGPA above 4.00 is rejected', () => {
   const s = apply(emptyState(), A.chooseScalePreset, '4.0');
   assert.equal(rejects(s, A.setQuickPast, { cgpa: 4.35, units: 90 })[0].field, 'cgpa');
+});
+
+// ---------- Adding many courses at once ----------
+
+const rows = [
+  { name: 'CSC 303', units: 3, grade: 'A' },
+  { name: 'MTH 201', units: 2, grade: 'B', difficulty: 'hard' },
+  { name: 'GST 211', units: 2, grade: 'C', type: 'elective', code: 'GST211' },
+];
+
+test('addPlanCourses adds every row, in order, with the usual defaults', () => {
+  let s = apply(emptyState(), A.addPlanCourse, { name: 'Existing', units: 1, grade: 'A' });
+  s = apply(s, A.addPlanCourses, rows);
+  assert.deepEqual(s.plan.map((c) => c.name), ['Existing', 'CSC 303', 'MTH 201', 'GST 211']);
+  const [, csc, mth, gst] = s.plan;
+  assert.deepEqual([csc.type, csc.difficulty, csc.code], ['core', 'medium', '']);
+  assert.equal(mth.difficulty, 'hard');
+  assert.deepEqual([gst.type, gst.code], ['elective', 'GST211']);
+  assert.equal(new Set(s.plan.map((c) => c.id)).size, 4);
+});
+
+test('addPlanCourses is all or nothing, with an error per bad row', () => {
+  const s = apply(emptyState(), A.addPlanCourse, { name: 'Existing', units: 1, grade: 'A' });
+  const errors = rejects(s, A.addPlanCourses, [
+    { name: 'OK', units: 3, grade: 'A' },
+    { name: 'Bad units', units: -1, grade: 'A' },
+    { name: 'OK too', units: 2, grade: 'B' },
+    { name: 'Bad both', units: 2.5, grade: 'Z' },
+  ]);
+  assert.deepEqual(
+    errors.map((e) => [e.row, e.field]),
+    [[1, 'units'], [3, 'units'], [3, 'grade']],
+  );
+  for (const e of errors) assert.equal(typeof e.message, 'string');
+});
+
+test('addPlanCourses skips completely empty rows (spare rows in a table)', () => {
+  const s = apply(emptyState(), A.addPlanCourses, [
+    { name: 'CSC 303', units: 3, grade: 'A' },
+    { name: '', units: null, grade: '' },
+    {},
+    { name: '   ', code: '', units: undefined, grade: null },
+    null,
+    { name: 'MTH 201', units: 2, grade: 'B' },
+  ]);
+  assert.deepEqual(s.plan.map((c) => c.name), ['CSC 303', 'MTH 201']);
+});
+
+test('a partly filled row is not blank: it must be completed', () => {
+  const errors = rejects(emptyState(), A.addPlanCourses, [{ name: 'CSC 303', units: null, grade: '' }]);
+  assert.deepEqual(errors.map((e) => [e.row, e.field]), [[0, 'units'], [0, 'grade']]);
+});
+
+test('row numbers count blank rows, so they match the table the student sees', () => {
+  const errors = rejects(emptyState(), A.addPlanCourses, [{}, {}, { name: 'X', units: 3, grade: 'Q' }]);
+  assert.equal(errors[0].row, 2);
+});
+
+test('an empty list, or only blank rows, changes nothing', () => {
+  const s = freeze(emptyState());
+  for (const input of [[], [{}, { name: '' }]]) {
+    const r = A.addPlanCourses(s, input);
+    assert.deepEqual(r.errors, []);
+    assert.equal(r.state, s);
+  }
+});
+
+test('addPlanCourses rejects something that is not a list', () => {
+  for (const input of [undefined, null, 'CSC 303', { name: 'X', units: 3, grade: 'A' }]) {
+    const errors = rejects(emptyState(), A.addPlanCourses, input);
+    assert.deepEqual([errors[0].row, errors[0].field], [null, 'courses']);
+  }
+});
+
+test('addPastCourses adds past courses all at once and switches to full entry', () => {
+  let s = apply(emptyState(), A.setQuickPast, { cgpa: 3.8, units: 60 });
+  s = apply(s, A.addPastCourses, [
+    { name: 'P1', units: 3, grade: 'A' },
+    { name: 'P2', units: 3, grade: 'B' },
+    {},
+    { name: 'P3', units: 2, grade: 'C' },
+    { name: 'P4', units: 2, grade: 'D' },
+  ]);
+  assert.deepEqual(s.past.courses.map((c) => c.name), ['P1', 'P2', 'P3', 'P4']);
+  assert.deepEqual(Object.keys(s.past.courses[0]), ['id', 'name', 'units', 'grade']);
+});
+
+test('addPastCourses is all or nothing too', () => {
+  const errors = rejects(emptyState(), A.addPastCourses, [
+    { name: 'P1', units: 3, grade: 'A' },
+    { name: 'P2', units: 3, grade: 'Z' },
+  ]);
+  assert.deepEqual(errors.map((e) => [e.row, e.field]), [[1, 'grade']]);
+});
+
+test('batch and single add give the same course (apart from the id)', () => {
+  const one = apply(emptyState(), A.addPlanCourse, rows[1]).plan[0];
+  const many = apply(emptyState(), A.addPlanCourses, [rows[1]]).plan[0];
+  assert.deepEqual({ ...one, id: 'x' }, { ...many, id: 'x' });
+});
+
+test('isBlankRow', () => {
+  assert.equal(A.isBlankRow({}), true);
+  assert.equal(A.isBlankRow({ name: ' ', units: '', grade: null }), true);
+  assert.equal(A.isBlankRow({ units: 0 }), false); // 0 units was typed on purpose
+  assert.equal(A.isBlankRow({ name: 'X' }), false);
 });

@@ -133,7 +133,7 @@ test('Ex 14: nothing entered yet', () => {
   assert.deepEqual(classOfDegree(null, S.levels), { current: null, next: null, gap: null });
 });
 
-// ---------- Decisions made on 5 Dec ----------
+// ---------- Decisions ----------
 
 test('class boundaries include the minimum', () => {
   const at = (v) => classOfDegree(v, S.levels).current?.name ?? null;
@@ -258,7 +258,7 @@ test('free-hours warning', () => {
   assert.equal(studyPlan(plan).over, false);
 });
 
-// ---------- 4.0 scale (7 Dec) ----------
+// ---------- 4.0 scale ----------
 const F4 = SCALE_4;
 
 test('4.0: class boundaries', () => {
@@ -306,7 +306,7 @@ test('4.0: exam results cover A to D, D needs 45', () => {
   assert.equal(r.results.at(-1).marksNeeded, 30); // 45 - 15
 });
 
-// ---------- quick entry and scale changes (review item 2) ----------
+// ---------- quick entry and scale changes ----------
 
 test('pastTotals: quick entry counts only on the scale it was typed on', () => {
   const past = { quick: { cgpa: 4.35, units: 90, scaleTop: 5 } };
