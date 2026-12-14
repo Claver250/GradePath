@@ -23,11 +23,18 @@ export function totals(courses = [], scale) {
   return { qp, units, flagged };
 }
 
+export function quickIsStale(past, scale) {
+  const q = past?.quick;
+  if (!q || !(q.units > 0) || !Number.isFinite(q.cgpa)) return false;
+  if (q.scaleTop != null && q.scaleTop !== scale.top) return true;
+  return q.cgpa > scale.top;
+}
+
 // Past results: full entry wins once any courses exist; otherwise quick entry.
 export function pastTotals(past, scale) {
   if (past?.courses?.length) return totals(past.courses, scale);
   const q = past?.quick;
-  if (q && q.units > 0 && Number.isFinite(q.cgpa)) {
+  if (q && q.units > 0 && Number.isFinite(q.cgpa) && !quickIsStale(past, scale)) {
     return { qp: q.cgpa * q.units, units: q.units, flagged: [] };
   }
   return { qp: 0, units: 0, flagged: [] };

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SCALE_5, SCALE_4 } from '../../src/config/scale.js';
 import { fmt, round2 } from '../../src/calc/format.js';
-import { pointsOf, semesterGPA, cgpa, courseImpact } from '../../src/calc/totals.js';
+import { pointsOf, semesterGPA, cgpa, courseImpact, quickIsStale, pastTotals } from '../../src/calc/totals.js';
 import { requiredGPA, exampleGrades } from '../../src/calc/target.js';
 import { electiveImpact } from '../../src/calc/elective.js';
 import { examScore } from '../../src/calc/exam.js';
@@ -304,4 +304,23 @@ test('4.0: exam results cover A to D, D needs 45', () => {
   ], F4);
   assert.deepEqual(r.results.map((x) => x.letter), ['A', 'B', 'C', 'D']);
   assert.equal(r.results.at(-1).marksNeeded, 30); // 45 - 15
+});
+
+// ---------- quick entry and scale changes (review item 2) ----------
+
+test('pastTotals: quick entry counts only on the scale it was typed on', () => {
+  const past = { quick: { cgpa: 4.35, units: 90, scaleTop: 5 } };
+  assert.deepEqual([pastTotals(past, SCALE_5).units, quickIsStale(past, SCALE_5)], [90, false]);
+  assert.deepEqual([pastTotals(past, SCALE_4).units, quickIsStale(past, SCALE_4)], [0, true]);
+});
+
+test('pastTotals: without scaleTop, a CGPA above the top is never counted', () => {
+  assert.equal(quickIsStale({ quick: { cgpa: 4.35, units: 90 } }, SCALE_4), true);
+  assert.equal(quickIsStale({ quick: { cgpa: 3.5, units: 90 } }, SCALE_4), false);
+});
+
+test('quickIsStale: empty or half-filled quick entry is never stale', () => {
+  assert.equal(quickIsStale({ quick: { cgpa: null, units: null, scaleTop: 5 } }, SCALE_4), false);
+  assert.equal(quickIsStale({ quick: { cgpa: 4.35, units: null, scaleTop: 5 } }, SCALE_4), false);
+  assert.equal(quickIsStale(undefined, SCALE_4), false);
 });

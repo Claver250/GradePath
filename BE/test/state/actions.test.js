@@ -148,9 +148,9 @@ test('completeSetup sets setupDone', () => {
 
 test('setQuickPast stores values; nulls allowed while empty', () => {
   let s = apply(emptyState(), A.setQuickPast, { cgpa: 3.8, units: 60 });
-  assert.deepEqual(s.past.quick, { cgpa: 3.8, units: 60 });
+  assert.deepEqual(s.past.quick, { cgpa: 3.8, units: 60, scaleTop: 5 });
   s = apply(s, A.setQuickPast, { cgpa: null, units: 60 });
-  assert.deepEqual(s.past.quick, { cgpa: null, units: 60 });
+  assert.deepEqual(s.past.quick, { cgpa: null, units: 60, scaleTop: 5 });
   assert.equal(rejects(s, A.setQuickPast, { cgpa: 5.2, units: 60 })[0].field, 'cgpa');
   assert.equal(rejects(s, A.setQuickPast, { cgpa: 3, units: 0 })[0].field, 'units');
   assert.equal(rejects(s, A.setQuickPast, { cgpa: 3, units: 12.5 })[0].field, 'units');
@@ -273,4 +273,23 @@ test('updateExamPart checks score against the max as a whole', () => {
   const id = s.exam.parts[0].id;
   assert.equal(rejects(s, A.updateExamPart, id, { max: 10 })[0].field, 'score');
   assert.equal(rejects(s, A.updateExamPart, 'missing', { score: 1 })[0].field, 'id');
+});
+
+// ---------- Scale switch and quick entry (review item 2) ----------
+
+test('setQuickPast records the scale the CGPA was typed on', () => {
+  let s = apply(emptyState(), A.chooseScalePreset, '4.0');
+  s = apply(s, A.setQuickPast, { cgpa: 3.2, units: 60 });
+  assert.equal(s.past.quick.scaleTop, 4);
+});
+
+test('switching scale keeps the typed CGPA (it is only set aside, not deleted)', () => {
+  let s = apply(emptyState(), A.setQuickPast, { cgpa: 4.35, units: 90 });
+  s = apply(s, A.chooseScalePreset, '4.0');
+  assert.deepEqual(s.past.quick, { cgpa: 4.35, units: 90, scaleTop: 5 });
+});
+
+test('on the 4.0 scale, a CGPA above 4.00 is rejected', () => {
+  const s = apply(emptyState(), A.chooseScalePreset, '4.0');
+  assert.equal(rejects(s, A.setQuickPast, { cgpa: 4.35, units: 90 })[0].field, 'cgpa');
 });

@@ -14,6 +14,19 @@ import { makeId } from '../state/action.js';
 export const MIGRATIONS = {
   // 0 → 1: data saved before versioning (pre-release builds). Same shape.
   0: (s) => ({ ...s }),
+  // 1 → 2: quick entry records which scale it was typed on. Data saved before this
+  // was entered on the scale saved with it, so use that scale's top.
+  1: (s) => {
+    const quick = s?.past?.quick;
+    if (!quick || typeof quick !== 'object' || quick.scaleTop != null) return { ...s };
+    const top = Array.isArray(s?.scale?.grades)
+      ? Math.max(0, ...s.scale.grades.map((g) => (isNum(g?.points) ? g.points : 0)))
+      : null;
+    // A CGPA above that top can't have been typed on it (a v1 scale switch kept it):
+    // leave scaleTop unknown so it is set aside and the student re-enters it.
+    const scaleTop = isNum(quick.cgpa) && top > 0 && quick.cgpa <= top ? top : null;
+    return { ...s, past: { ...s.past, quick: { ...quick, scaleTop } } };
+  },
 };
 
 /**
@@ -84,7 +97,7 @@ export function repair(data) {
     setupDone: data.setupDone === true,
     scale: repairScale(data.scale),
     past: {
-      quick: { cgpa: numOrNull(quick.cgpa), units: numOrNull(quick.units) },
+      quick: { cgpa: numOrNull(quick.cgpa), units: numOrNull(quick.units), scaleTop: numOrNull(quick.scaleTop) },
       courses: list(past.courses).map((c) => ({
         id: id(c.id), name: str(c.name), units: units(c.units), grade: str(c.grade),
       })),

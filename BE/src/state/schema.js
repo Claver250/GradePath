@@ -3,7 +3,7 @@
 
 import { SCALE_5, SCALE_4 } from '../config/scale.js';
 
-export const VERSION = 1;
+export const VERSION = 2;
 
 export const PRESETS = { '5.0': SCALE_5, '4.0': SCALE_4 };
 
@@ -50,7 +50,7 @@ export function emptyState() {
     version: VERSION,
     setupDone: false,
     scale: cloneScale(SCALE_5),
-    past: { quick: { cgpa: null, units: null }, courses: [] },
+    past: { quick: { cgpa: null, units: null, scaleTop: null }, courses: [] },
     plan: [],
     target: { cgpa: null, className: null, semesterUnits: null },
     exam: { courseName: '', parts: [] },

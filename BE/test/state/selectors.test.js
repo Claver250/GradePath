@@ -75,7 +75,7 @@ test('Ex 2: full entry overrides quick; removing the last course switches back',
   for (const c of s.past.courses) s = apply(s, A.removePastCourse, c.id);
   v = derive(s);
   assert.deepEqual([v.home.pastMode, v.home.cgpaText], ['quick', '3.80']);
-  assert.deepEqual(v.past.quick, { cgpa: 3.8, units: 60 });
+  assert.deepEqual(v.past.quick, { cgpa: 3.8, units: 60, scaleTop: 5 });
 });
 
 test('past: a course whose grade was removed is flagged and left out', () => {
@@ -291,4 +291,92 @@ test('signed2: always a sign unless zero', () => {
   assert.equal(signed2(-0.001), '0.00');
   assert.equal(signed2(undefined), '–');
   assert.equal(signed2(Infinity), '–');
+});
+
+// ---------- Scale switch and quick entry (review item 2) ----------
+
+function quickThenSwitch(cgpaValue, units, to) {
+  let s = apply(emptyState(), A.setQuickPast, { cgpa: cgpaValue, units });
+  return apply(s, A.chooseScalePreset, to);
+}
+
+test('review item 2: CGPA 4.35 on 5.0, then switch to 4.0 → not shown, student asked to re-enter', () => {
+  const v = derive(quickThenSwitch(4.35, 90, '4.0'));
+  assert.equal(v.home.cgpaText, '–');
+  assert.equal(v.home.hasPast, false);
+  assert.equal(v.home.quickNeedsUpdate, true);
+  assert.equal(v.home.quickNeedsUpdateText, 'Your CGPA was entered on the 5.0 scale. Enter it again for the 4.0 scale.');
+  assert.equal(v.past.quickNeedsUpdate, true);
+  assert.equal(v.past.quickNeedsUpdateText, v.home.quickNeedsUpdateText);
+  assert.equal(v.plan.needsPast, true);
+  assert.equal(v.target.status, 'needs-past');
+  noBadValues(v);
+});
+
+test('a CGPA that would fit the new scale is still set aside (scales do not convert)', () => {
+  const v = derive(quickThenSwitch(3.2, 60, '4.0'));
+  assert.equal(v.home.quickNeedsUpdate, true);
+  assert.equal(v.home.cgpaText, '–');
+});
+
+test('switching 4.0 → 5.0 also asks to re-enter', () => {
+  let s = apply(emptyState(), A.chooseScalePreset, '4.0');
+  s = apply(s, A.setQuickPast, { cgpa: 3.6, units: 60 });
+  s = apply(s, A.chooseScalePreset, '5.0');
+  assert.equal(derive(s).home.quickNeedsUpdateText, 'Your CGPA was entered on the 4.0 scale. Enter it again for the 5.0 scale.');
+});
+
+test('re-entering the CGPA on the new scale clears the notice', () => {
+  let s = quickThenSwitch(4.35, 90, '4.0');
+  s = apply(s, A.setQuickPast, { cgpa: 3.48, units: 90 });
+  const v = derive(s).home;
+  assert.deepEqual([v.quickNeedsUpdate, v.quickNeedsUpdateText, v.cgpaText], [false, null, '3.48']);
+  assert.equal(v.currentClass, 'Second Class Upper'); // 4.0 scale: 3.00–3.49
+});
+
+test('switching back to the original scale restores the typed CGPA', () => {
+  let s = quickThenSwitch(4.35, 90, '4.0');
+  s = apply(s, A.chooseScalePreset, '5.0');
+  const v = derive(s).home;
+  assert.deepEqual([v.quickNeedsUpdate, v.cgpaText, v.currentClass], [false, '4.35', 'Second Class Upper']);
+});
+
+test('the CGPA shown never exceeds the scale top after a switch', () => {
+  for (const [value, to] of [[4.35, '4.0'], [5, '4.0'], [4.9, '4.0'], [3.99, '5.0']]) {
+    let s = apply(emptyState(), A.chooseScalePreset, to === '4.0' ? '5.0' : '4.0');
+    s = apply(s, A.setQuickPast, { cgpa: value > s.scale.top ? s.scale.top : value, units: 30 });
+    s = apply(s, A.addPlanCourse, { name: 'M', units: 3, grade: 'A' });
+    s = apply(s, A.chooseScalePreset, to);
+    const v = derive(s);
+    for (const n of [v.home.cgpa, v.plan.projectedCGPA, v.plan.courses[0].ifA]) {
+      if (n != null) assert.ok(n <= s.scale.top + 1e-9, `${n} > ${s.scale.top}`);
+    }
+  }
+});
+
+test('full entry is not affected: courses re-map by letter (A = 5 → A = 4)', () => {
+  let s = apply(emptyState(), A.addPastCourse, { name: 'P1', units: 3, grade: 'A' });
+  s = apply(s, A.addPastCourse, { name: 'P2', units: 3, grade: 'B' });
+  assert.equal(derive(s).home.cgpaText, '4.50');
+  s = apply(s, A.chooseScalePreset, '4.0');
+  const v = derive(s).home;
+  assert.deepEqual([v.cgpaText, v.quickNeedsUpdate, v.quickNeedsUpdateText], ['3.50', false, null]);
+});
+
+test('full entry with a quick CGPA left over from before shows no notice', () => {
+  let s = apply(emptyState(), A.setQuickPast, { cgpa: 4.35, units: 90 });
+  s = apply(s, A.addPastCourse, { name: 'P1', units: 3, grade: 'A' });
+  s = apply(s, A.chooseScalePreset, '4.0');
+  assert.equal(derive(s).home.quickNeedsUpdate, false);
+});
+
+test('editing grade points so the top changes also sets the CGPA aside', () => {
+  let s = apply(emptyState(), A.setQuickPast, { cgpa: 4.2, units: 60 });
+  s = apply(s, A.updateGrade, 'A', { points: 6 });
+  assert.match(derive(s).home.quickNeedsUpdateText, /5\.0 scale.*6\.0 scale/);
+});
+
+test('no notice when nothing is entered', () => {
+  const v = derive(apply(emptyState(), A.chooseScalePreset, '4.0'));
+  assert.deepEqual([v.home.quickNeedsUpdate, v.home.quickNeedsUpdateText], [false, null]);
 });

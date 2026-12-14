@@ -182,7 +182,8 @@ export function setQuickPast(state, { cgpa = null, units = null } = {}) {
     errors.push(E('units', 'Units completed must be a whole number above 0.'));
   }
   if (errors.length) return reject(state, errors);
-  return ok({ ...state, past: { ...state.past, quick: { cgpa, units } } });
+  const quick = { cgpa, units, scaleTop: state.scale.top };
+  return ok({ ...state, past: { ...state.past, quick } });
 }
 
 /** @returns {ActionResult} */

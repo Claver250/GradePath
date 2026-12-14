@@ -3,7 +3,7 @@
 // the Text version and never does maths. No result is ever "NaN" or "undefined".
 
 import { fmt, round2 } from '../calc/format.js';
-import { pointsOf, pastTotals, semesterGPA, cgpa, courseImpact } from '../calc/totals.js';
+import { pointsOf, pastTotals, semesterGPA, cgpa, courseImpact, quickIsStale } from '../calc/totals.js';
 import { requiredGPA } from '../calc/target.js';
 import { electiveImpact, ELECTIVE_RULE } from '../calc/elective.js';
 import { examScore } from '../calc/exam.js';
@@ -34,6 +34,14 @@ export function signed2(n) {
 const sumUnits = (courses) => courses.reduce((s, c) => s + (c.units > 0 ? c.units : 0), 0);
 const isFlagged = (scale, c) => pointsOf(scale, c.grade) === undefined;
 
+/** Message for a quick-entry CGPA typed on another scale, or null. */
+function quickNotice(state) {
+  if (state.past.courses.length || !quickIsStale(state.past, state.scale)) return null;
+  const was = state.past.quick.scaleTop;
+  const from = was != null ? `the ${was.toFixed(1)} scale` : 'a different scale';
+  return `Your CGPA was entered on ${from}. Enter it again for the ${state.scale.top.toFixed(1)} scale.`;
+}
+
 function pastMode(past) {
   if (past.courses.length) return 'full';
   const q = past.quick;
@@ -56,6 +64,8 @@ function homeView(state, totals, hasPast) {
     nextClass: cls.next?.name ?? null,
     gap: cls.gap,
     gapText: fmt(cls.gap),
+    quickNeedsUpdate: quickNotice(state) !== null,
+    quickNeedsUpdateText: quickNotice(state),
   };
 }
 
@@ -64,6 +74,8 @@ function pastView(state) {
   return {
     mode: pastMode(state.past),
     quick: state.past.quick,
+    quickNeedsUpdate: quickNotice(state) !== null,
+    quickNeedsUpdateText: quickNotice(state),
     courses,
     flaggedCount: courses.filter((c) => c.flagged).length,
   };

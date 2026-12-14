@@ -159,7 +159,7 @@ test('repair fixes wrong types and drops junk entries', () => {
   });
   assert.equal(s.setupDone, false);
   assert.equal(s.scale.id, '5.0'); // unusable scale → default
-  assert.deepEqual(s.past.quick, { cgpa: null, units: 60 });
+  assert.deepEqual(s.past.quick, { cgpa: null, units: 60, scaleTop: null });
   assert.equal(s.past.courses.length, 1);
   assert.deepEqual([s.past.courses[0].name, s.past.courses[0].units], ['', 0]);
   assert.equal(typeof s.past.courses[0].id, 'string');
@@ -200,4 +200,46 @@ test('a course with a lost grade loads as flagged, not as an error', () => {
   const v = derive(load(store));
   assert.equal(v.plan.flaggedCount, 1);
   noBadValues(v);
+});
+
+// ---------- v1 → v2 (review item 2) ----------
+
+function v1(state) {
+  // What a version 1 save looked like: no scaleTop on quick entry.
+  const { scaleTop, ...quick } = state.past.quick;
+  return { ...state, version: 1, past: { ...state.past, quick } };
+}
+
+test('v1 data: quick entry gets the top of the scale it was saved with', () => {
+  const s = sample(); // 5.0 scale, CGPA 3.80 over 60 units
+  const store = memoryStore({ [KEY]: JSON.stringify(v1(s)) });
+  const back = load(store);
+  assert.equal(back.version, 2);
+  assert.equal(back.past.quick.scaleTop, 5);
+  assert.deepEqual(back, s);
+  assert.equal(derive(back).home.cgpaText, '3.80');
+});
+
+test('v1 data on the 4.0 scale keeps working', () => {
+  let s = A.chooseScalePreset(emptyState(), '4.0').state;
+  s = A.setQuickPast(s, { cgpa: 3.2, units: 60 }).state;
+  const back = load(memoryStore({ [KEY]: JSON.stringify(v1(s)) }));
+  assert.equal(back.past.quick.scaleTop, 4);
+  assert.equal(derive(back).home.cgpaText, '3.20');
+});
+
+test('v1 bug case: 4.35 saved on a 4.0 scale is caught after upgrading', () => {
+  // A v1 user who switched 5.0 → 4.0 after typing 4.35: v1 kept it as is.
+  let s = A.setQuickPast(emptyState(), { cgpa: 4.35, units: 90 }).state;
+  s = A.chooseScalePreset(s, '4.0').state;
+  const old = v1(s); // saved on 4.0 with no record of the 5.0 scale
+  const v = derive(load(memoryStore({ [KEY]: JSON.stringify(old) })));
+  assert.equal(v.home.cgpaText, '–');
+  assert.equal(v.home.quickNeedsUpdate, true);
+  assert.equal(v.home.quickNeedsUpdateText, 'Your CGPA was entered on a different scale. Enter it again for the 4.0 scale.');
+});
+
+test('v1 data with no quick CGPA migrates to scaleTop null', () => {
+  const back = load(memoryStore({ [KEY]: JSON.stringify(v1(emptyState())) }));
+  assert.deepEqual(back, emptyState());
 });
